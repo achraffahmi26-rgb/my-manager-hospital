@@ -936,9 +936,10 @@ document.head.appendChild(style);
 let roomsManager;
 
 // Démarrage lorsque le DOM est chargé
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    await storage.ready;
     roomsManager = new RoomsManager();
+    window.roomsManager = roomsManager;
 });
 
 // Export pour utilisation globale
-window.roomsManager = roomsManager;

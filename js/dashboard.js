@@ -70,11 +70,11 @@ class DashboardManager {
             return `
                 <div class="recent-item">
                     <div class="recent-item-title">
-                        ${patient ? `${patient.prenom} ${patient.nom}` : 'Patient inconnu'}
+                        ${patient ? this.escapeHtml(`${patient.prenom} ${patient.nom}`) : 'Patient inconnu'}
                     </div>
                     <div class="recent-item-info">
-                        ${doctor ? `Dr. ${doctor.prenom} ${doctor.nom}` : 'Médecin inconnu'} - 
-                        ${new Date(apt.date).toLocaleDateString('fr-FR')} ${apt.heure}
+                        ${doctor ? this.escapeHtml(`Dr. ${doctor.prenom} ${doctor.nom}`) : 'Médecin inconnu'} -
+                        ${new Date(apt.date).toLocaleDateString('fr-FR')} ${this.escapeHtml(apt.heure || '')}
                     </div>
                 </div>
             `;
@@ -95,15 +95,16 @@ class DashboardManager {
 
         container.innerHTML = recent.map(patient => `
             <div class="recent-item">
-                <div class="recent-item-title">${patient.prenom} ${patient.nom}</div>
+                <div class="recent-item-title">${this.escapeHtml(patient.prenom)} ${this.escapeHtml(patient.nom)}</div>
                 <div class="recent-item-info">
-                    ${patient.age} ans - ${patient.telephone}
+                    ${this.escapeHtml(patient.age)} ans - ${this.escapeHtml(patient.telephone || '')}
                 </div>
             </div>
         `).join('');
     }
 
     initializeCharts() {
+        if (typeof Chart === 'undefined') return; // CDN hors-ligne : le reste marche
         this.createPatientsStatusChart();
         this.createRevenueChart();
         this.createServicesChart();
@@ -120,13 +121,13 @@ class DashboardManager {
         this.charts.patientsStatus = new Chart(ctx, {
             type: 'doughnut',
             data: {
-                labels: ['Actifs', 'Récemment sortis', 'En attente'],
+                labels: statusData.labels,
                 datasets: [{
                     data: statusData.values,
                     backgroundColor: [
-                        '#667eea',
-                        '#764ba2',
-                        '#f093fb'
+                        '#0f766e',
+                        '#14b8a6',
+                        '#99f6e4'
                     ],
                     borderWidth: 2,
                     borderColor: '#fff'
@@ -163,8 +164,8 @@ class DashboardManager {
                 datasets: [{
                     label: 'Revenus (€)',
                     data: revenueData.values,
-                    backgroundColor: '#667eea',
-                    borderColor: '#667eea',
+                    backgroundColor: '#0f766e',
+                    borderColor: '#0f766e',
                     borderWidth: 1
                 }]
             },
@@ -203,11 +204,11 @@ class DashboardManager {
                 datasets: [{
                     data: servicesData.values,
                     backgroundColor: [
-                        '#667eea',
-                        '#764ba2',
-                        '#f093fb',
-                        '#4facfe',
-                        '#00f2fe'
+                        '#0f766e',
+                        '#14b8a6',
+                        '#99f6e4',
+                        '#2dd4bf',
+                        '#5eead4'
                     ],
                     borderWidth: 2,
                     borderColor: '#fff'
@@ -245,14 +246,14 @@ class DashboardManager {
                     label: 'Chambres',
                     data: roomsData.values,
                     backgroundColor: [
-                        '#dc3545',
-                        '#28a745',
-                        '#ffc107'
+                        '#fb7185',
+                        '#0f766e',
+                        '#fbbf24'
                     ],
                     borderColor: [
-                        '#dc3545',
-                        '#28a745',
-                        '#ffc107'
+                        '#fb7185',
+                        '#0f766e',
+                        '#fbbf24'
                     ],
                     borderWidth: 1
                 }]
@@ -278,27 +279,51 @@ class DashboardManager {
     }
 
     getPatientsStatusData(patients) {
-        // Simuler des données de statut pour la démo
-        const total = patients.length || 15;
+        // Données réelles : répartition par sexe des patients enregistrés.
         return {
-            labels: ['Actifs', 'Récemment sortis', 'En attente'],
+            labels: ['Femmes', 'Hommes', 'Non renseigné'],
             values: [
-                Math.floor(total * 0.7),
-                Math.floor(total * 0.2),
-                Math.floor(total * 0.1)
+                patients.filter(p => p.sexe === 'F').length,
+                patients.filter(p => p.sexe === 'M').length,
+                patients.filter(p => p.sexe !== 'F' && p.sexe !== 'M').length
             ]
         };
+    }
+
+    escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text == null ? '' : String(text);
+        return div.innerHTML;
     }
 
     getRevenueData() {
         const invoices = storage.get('invoices') || [];
         const monthlyData = {};
 
-        // Générer des données mensuelles pour les 6 derniers mois
-        const months = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin'];
-        months.forEach(month => {
-            monthlyData[month] = Math.floor(Math.random() * 10000) + 5000;
-        });
+        // Revenus réels des 6 derniers mois, calculés depuis les factures.
+        const months = [];
+        // Fenêtre de 6 mois se terminant au mois courant, ou au mois de la
+        // dernière facture si toutes les factures sont plus anciennes.
+        let now = new Date();
+        const invoiceDates = invoices.map(i => new Date(i.dateFacture || i.date)).filter(d => !Number.isNaN(d.getTime()));
+        if (invoiceDates.length) {
+            const latest = new Date(Math.max(...invoiceDates));
+            const windowStart = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+            if (latest < windowStart) now = latest;
+        }
+        for (let i = 5; i >= 0; i--) {
+            const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+            const label = d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+            months.push(label);
+            monthlyData[label] = 0;
+            invoices.forEach(invoice => {
+                const raw = invoice.dateFacture || invoice.date;
+                const idate = raw ? new Date(raw) : null;
+                if (idate && idate.getFullYear() === d.getFullYear() && idate.getMonth() === d.getMonth()) {
+                    monthlyData[label] += Number(invoice.totalGeneral ?? invoice.montantTotal) || 0;
+                }
+            });
+        }
 
         return {
             labels: months,
@@ -314,18 +339,14 @@ class DashboardManager {
         invoices.forEach(invoice => {
             if (invoice.services) {
                 invoice.services.forEach(service => {
-                    servicesCount[service.type] = (servicesCount[service.type] || 0) + 1;
+                    const type = service.type || service.description || 'Autre';
+                    servicesCount[type] = (servicesCount[type] || 0) + 1;
                 });
             }
         });
 
-        // Si pas de données, générer des données de démo
         if (Object.keys(servicesCount).length === 0) {
-            servicesCount['Consultation'] = 45;
-            servicesCount['Hospitalisation'] = 23;
-            servicesCount['Chirurgie'] = 12;
-            servicesCount['Examen'] = 34;
-            servicesCount['Médicament'] = 28;
+            servicesCount['Aucune donnée'] = 0;
         }
 
         return {
@@ -337,11 +358,10 @@ class DashboardManager {
     getRoomsOccupancyData() {
         const rooms = storage.get('rooms') || [];
 
-        // Si pas de données, générer des données de démo
         if (rooms.length === 0) {
             return {
                 labels: ['Occupées', 'Disponibles', 'Maintenance'],
-                values: [12, 8, 3]
+                values: [0, 0, 0]
             };
         }
 
@@ -423,7 +443,8 @@ chartStyles.textContent = `
     }
 `;
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    await storage.ready;
     if (!chartStyles.parentNode) {
         document.head.appendChild(chartStyles);
     }

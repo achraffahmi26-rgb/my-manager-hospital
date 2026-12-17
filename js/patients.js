@@ -513,8 +513,9 @@ document.head.appendChild(style);
 let patientsManager;
 
 // Démarrage lorsque le DOM est chargé
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    await storage.ready;
     patientsManager = new PatientsManager();
-    // Export pour utilisation globale après l'initialisation
     window.patientsManager = patientsManager;
-});
+    // Export pour utilisation globale après l'initialisation
+    });

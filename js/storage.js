@@ -6,7 +6,9 @@
 class StorageManager {
     constructor() {
         this.prefix = 'hospital_';
-        this.initializeData();
+        // Les pages doivent attendre storage.ready avant de lire les données,
+        // sinon elles peuvent s'afficher avant la fin du chargement des exemples.
+        this.ready = this.initializeData();
     }
 
     async initializeData() {
@@ -48,7 +50,79 @@ class StorageManager {
         // Charger les données d'exemple seulement si LocalStorage est vide
         await this.loadSampleDataIfEmpty();
 
+        this.migrateData();
         this.addDemoData();
+    }
+
+    // Normalise les anciens formats (données d'exemple / anciennes versions)
+    // vers les champs attendus par les modules, sans perdre d'information.
+    migrateData() {
+        const appointments = this.get('appointments') || [];
+        let changed = false;
+        appointments.forEach(apt => {
+            if (typeof apt.date === 'string' && apt.date.includes('T')) {
+                const d = new Date(apt.date);
+                if (!Number.isNaN(d.getTime())) {
+                    apt.heure = apt.heure || d.toISOString().slice(11, 16);
+                    apt.date = d.toISOString().slice(0, 10);
+                    changed = true;
+                }
+            }
+            if (!apt.heure) { apt.heure = '09:00'; changed = true; }
+            if (!apt.duree) { apt.duree = 30; changed = true; }
+        });
+        if (changed) this.set('appointments', appointments);
+
+        const invoices = this.get('invoices') || [];
+        changed = false;
+        const statutMap = { 'Payé': 'Payée', 'En attente': 'Non payée' };
+        invoices.forEach(inv => {
+            if (!inv.numeroFacture) { inv.numeroFacture = 'FACT-' + String(inv.id).padStart(4, '0'); changed = true; }
+            if (!inv.dateFacture && inv.date) { inv.dateFacture = String(inv.date).slice(0, 10); changed = true; }
+            if (typeof inv.totalGeneral !== 'number') { inv.totalGeneral = Number(inv.montantTotal) || 0; changed = true; }
+            if (statutMap[inv.statut]) { inv.statut = statutMap[inv.statut]; changed = true; }
+        });
+        if (changed) this.set('invoices', invoices);
+
+        const rooms = this.get('rooms') || [];
+        changed = false;
+        rooms.forEach(room => {
+            if (room.statut === 'Occupé') { room.statut = 'Occupée'; changed = true; }
+            if (typeof room.litsOccupes !== 'number') {
+                room.litsOccupes = room.statut === 'Occupée' ? (Number(room.capacite) || 0) : 0;
+                changed = true;
+            }
+        });
+        rooms.forEach(room => {
+            if (room.etage === undefined || room.etage === null || room.etage === '') {
+                const first = String(room.numero || '').charAt(0);
+                room.etage = /^[0-9]$/.test(first) ? Number(first) : 1;
+                changed = true;
+            }
+            if (typeof room.prixParJour !== 'number') { room.prixParJour = Number(room.prixParJour) || 0; changed = true; }
+        });
+        if (changed) this.set('rooms', rooms);
+
+        const doctors = this.get('doctors') || [];
+        changed = false;
+        doctors.forEach(doc => {
+            if (!doc.horaireDebut || !doc.horaireFin) {
+                const m = String(doc.horaires || '').match(/(\d{1,2})h(\d{2})?\s*-\s*(\d{1,2})h(\d{2})?/);
+                doc.horaireDebut = doc.horaireDebut || (m ? m[1].padStart(2,'0') + ':' + (m[2] || '00') : '08:00');
+                doc.horaireFin = doc.horaireFin || (m ? m[3].padStart(2,'0') + ':' + (m[4] || '00') : '18:00');
+                changed = true;
+            }
+        });
+        if (changed) this.set('doctors', doctors);
+
+        const medicaments = this.get('medicaments') || [];
+        changed = false;
+        medicaments.forEach(med => {
+            if (typeof med.prixUnitaire !== 'number') { med.prixUnitaire = Number(med.prix) || 0; changed = true; }
+            if (typeof med.stockActuel !== 'number') { med.stockActuel = Number(med.stockActuel) || 0; changed = true; }
+            if (typeof med.stockMinimum !== 'number') { med.stockMinimum = Number(med.stockMinimum) || 0; changed = true; }
+        });
+        if (changed) this.set('medicaments', medicaments);
     }
 
     async loadSampleDataIfEmpty() {
@@ -109,6 +183,7 @@ class StorageManager {
                     }
                     this.set('counters', counters);
 
+                    localStorage.setItem(this.prefix + 'seeded_v1', '1');
                     console.log('Sample data loaded successfully');
                 } else {
                     console.warn('Could not load sample data from ./data/sample-data.json');
@@ -120,7 +195,11 @@ class StorageManager {
     }
 
     addDemoData() {
+        // Repli hors-ligne, une seule fois : ne pas ressusciter un patient
+        // d'exemple après que l'utilisateur a vidé volontairement la liste.
+        if (localStorage.getItem(this.prefix + 'seeded_v1')) return;
         if ((this.get('patients') || []).length === 0) {
+            localStorage.setItem(this.prefix + 'seeded_v1', '1');
             this.set('patients', [
                 {
                     id: this.getNextId('patients'),
@@ -184,7 +263,9 @@ class StorageManager {
 
     getNextId(collection) {
         const counters = this.get('counters') || {};
-        const nextId = counters[collection] || 1;
+        const existingMax = (this.get(collection) || []).reduce(
+            (max, item) => Math.max(max, Number(item && item.id) || 0), 0);
+        const nextId = Math.max(counters[collection] || 1, existingMax + 1);
         counters[collection] = nextId + 1;
         this.set('counters', counters);
         return nextId;
@@ -211,7 +292,7 @@ class StorageManager {
     update(collection, id, updates) {
         try {
             const items = this.get(collection) || [];
-            const index = items.findIndex(i => i.id === id);
+            const index = items.findIndex(i => String(i.id) === String(id));
             if (index === -1) return false;
 
             items[index] = {
@@ -230,7 +311,9 @@ class StorageManager {
     delete(collection, id) {
         try {
             const items = this.get(collection) || [];
-            this.set(collection, items.filter(i => i.id !== id));
+            const remaining = items.filter(i => String(i.id) !== String(id));
+            if (remaining.length === items.length) return false; // rien supprimé
+            this.set(collection, remaining);
             return true;
         } catch (e) {
             console.error(`Delete error (${collection})`, e);
@@ -240,7 +323,7 @@ class StorageManager {
 
     findById(collection, id) {
         const items = this.get(collection) || [];
-        return items.find(i => i.id === id) || null;
+        return items.find(i => String(i.id) === String(id)) || null;
     }
 
     search(collection, searchTerm, fields = []) {
@@ -270,7 +353,19 @@ class StorageManager {
     importData(jsonData) {
         try {
             const data = JSON.parse(jsonData);
+            if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+            const collections = [
+                'patients', 'doctors', 'appointments', 'medicaments',
+                'prescriptions', 'rooms', 'admissions', 'invoices', 'payments'
+            ];
+            // Validation complète avant toute écriture (import atomique).
+            for (const key of Object.keys(data)) {
+                if (!collections.includes(key)) return false;
+                if (!Array.isArray(data[key])) return false;
+                if (!data[key].every(item => item && typeof item === 'object' && !Array.isArray(item))) return false;
+            }
             Object.keys(data).forEach(c => this.set(c, data[c]));
+            this.migrateData();
             return true;
         } catch {
             return false;

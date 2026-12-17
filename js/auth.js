@@ -11,8 +11,25 @@ class AuthManager {
     }
 
     initializeAuth() {
-        // Vérifier si une session existe
-        const sessionData = sessionStorage.getItem(this.sessionKey);
+        // Vérifier si une session existe (session, sinon « se souvenir de moi »)
+        let sessionData = sessionStorage.getItem(this.sessionKey);
+        if (!sessionData) {
+            const remembered = localStorage.getItem('hospital_remember_user');
+            if (remembered) {
+                try {
+                    const parsed = JSON.parse(remembered);
+                    // Ancien format {email,name} sans rôle/expiration : on l'ignore.
+                    if (parsed && parsed.role && parsed.expiresAt && Date.now() < parsed.expiresAt) {
+                        sessionData = JSON.stringify(parsed);
+                        sessionStorage.setItem(this.sessionKey, sessionData);
+                    } else {
+                        localStorage.removeItem('hospital_remember_user');
+                    }
+                } catch (error) {
+                    localStorage.removeItem('hospital_remember_user');
+                }
+            }
+        }
         if (sessionData) {
             try {
                 this.currentUser = JSON.parse(sessionData);
@@ -67,13 +84,15 @@ class AuthManager {
             return;
         }
 
-        // Vérification des identifiants (pour démo)
-        if (this.authenticateUser(email, password)) {
+        // Vérification des identifiants (pour démo) : le rôle réel du compte est conservé
+        const account = this.authenticateUser(email, password);
+        if (account) {
             const user = {
-                id: 1,
-                email: email,
-                name: 'Administrateur',
-                role: 'admin',
+                id: account.id,
+                email: account.email,
+                name: account.name,
+                role: account.role,
+                roleLabel: account.roleLabel,
                 loginTime: new Date().toISOString()
             };
 
@@ -118,16 +137,17 @@ class AuthManager {
     }
 
     authenticateUser(email, password) {
-        // Pour la démo: admin@hopital.fr / admin123
+        // Comptes de démonstration locale uniquement (aucune sécurité réelle).
         const validCredentials = [
-            { email: 'admin@hopital.fr', password: 'admin123', name: 'Administrateur' },
-            { email: 'medecin@hopital.fr', password: 'medecin123', name: 'Médecin' },
-            { email: 'infirmier@hopital.fr', password: 'infirmier123', name: 'Infirmier' }
+            { id: 1, email: 'admin@hopital.fr', password: 'admin123', name: 'Administrateur', role: 'admin', roleLabel: 'Administrateur' },
+            { id: 2, email: 'medecin@hopital.fr', password: 'medecin123', name: 'Médecin', role: 'medecin', roleLabel: 'Médecin' },
+            { id: 3, email: 'infirmier@hopital.fr', password: 'infirmier123', name: 'Infirmier', role: 'infirmier', roleLabel: 'Infirmier' }
         ];
-
-        return validCredentials.some(cred =>
-            cred.email === email && cred.password === password
+        const normalized = String(email || '').trim().toLowerCase();
+        const account = validCredentials.find(cred =>
+            cred.email === normalized && cred.password === password
         );
+        return account || null;
     }
 
     createSession(user, rememberMe) {
@@ -136,12 +156,15 @@ class AuthManager {
         // Stocker dans sessionStorage
         sessionStorage.setItem(this.sessionKey, JSON.stringify(user));
 
-        // Optionnellement stocker dans localStorage si "se souvenir de moi"
+        // « Se souvenir de moi » : session persistante 7 jours (sans mot de passe),
+        // relue par initializeAuth() au prochain lancement du navigateur.
         if (rememberMe) {
             localStorage.setItem('hospital_remember_user', JSON.stringify({
-                email: user.email,
-                name: user.name
+                ...user,
+                expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000
             }));
+        } else {
+            localStorage.removeItem('hospital_remember_user');
         }
     }
 
@@ -178,12 +201,13 @@ class AuthManager {
     }
 
     handleForgotPassword() {
-        const email = prompt('Entrez votre email pour réinitialiser votre mot de passe:');
-        if (email && this.isValidEmail(email)) {
-            this.showNotification(`Un email de réinitialisation a été envoyé à ${email}`, 'info');
-        } else if (email) {
-            this.showNotification('Email invalide', 'error');
-        }
+        // Honnête : cette démo locale n'envoie aucun email et ne réinitialise rien.
+        this.showNotification(
+            "Démo locale : aucun email n'est envoyé et aucun mot de passe n'est réinitialisé. " +
+            "Utilisez un compte de démonstration (voir l'encadré sous le formulaire) " +
+            "ou contactez l'administrateur du système.",
+            'warning'
+        );
     }
 
     addLogoutButton() {
@@ -198,7 +222,7 @@ class AuthManager {
                 userContainer.innerHTML = `
                     <span class="user-name">
                         <i class="fas fa-user-circle"></i>
-                        ${this.currentUser.name}
+                        ${this.escapeHtml(this.currentUser.name || '')} — ${this.escapeHtml(this.currentUser.roleLabel || this.currentUser.role || '')}
                     </span>
                     <button id="logout-btn" class="logout-btn">
                         <i class="fas fa-sign-out-alt"></i>
@@ -243,6 +267,12 @@ class AuthManager {
                 }, 300);
             }
         }, 3000);
+    }
+
+    escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text == null ? '' : String(text);
+        return div.innerHTML;
     }
 
     showErrors(errors) {

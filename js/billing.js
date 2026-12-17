@@ -925,8 +925,10 @@ document.head.appendChild(style);
 
 // Init
 let billingManager;
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    await storage.ready;
     billingManager = new BillingManager();
+    window.billingManager = billingManager;
 
     // Attacher les listeners pour tous les services existants
     const existingServices = document.querySelectorAll('.service-item');
@@ -937,5 +939,4 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Export pour utilisation globale après l'initialisation
-    window.billingManager = billingManager;
-});
+    });

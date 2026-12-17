@@ -510,9 +510,10 @@ document.head.appendChild(style);
 let doctorsManager;
 
 // Démarrage lorsque le DOM est chargé
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    await storage.ready;
     doctorsManager = new DoctorsManager();
+    window.doctorsManager = doctorsManager;
 });
 
 // Export pour utilisation globale
-window.doctorsManager = doctorsManager;

@@ -956,9 +956,10 @@ document.head.appendChild(style);
 let pharmacyManager;
 
 // Démarrage lorsque le DOM est chargé
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    await storage.ready;
     pharmacyManager = new PharmacyManager();
+    window.pharmacyManager = pharmacyManager;
 });
 
 // Export pour utilisation globale
-window.pharmacyManager = pharmacyManager;

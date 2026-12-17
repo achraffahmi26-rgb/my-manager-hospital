@@ -661,9 +661,10 @@ document.head.appendChild(style);
 let appointmentsManager;
 
 // Démarrage lorsque le DOM est chargé
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    await storage.ready;
     appointmentsManager = new AppointmentsManager();
+    window.appointmentsManager = appointmentsManager;
 });
 
 // Export pour utilisation globale
-window.appointmentsManager = appointmentsManager;
