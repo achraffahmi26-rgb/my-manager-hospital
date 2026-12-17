@@ -9,7 +9,7 @@ chambres/admissions et facturation/paiements. Les données sont persistées dans
 > l'authentification est une démo locale (voir « Limites ») et aucune donnée réelle de
 > patient ne doit y être saisie.
 
-![Tableau de bord](docs/screenshots/dashboard.png)
+<p align="center"><img src="docs/screenshots/dashboard.png" alt="Tableau de bord" width="760"></p>
 
 🎬 [Vidéo de démonstration](docs/demo.mp4)
 
@@ -52,19 +52,19 @@ réinitialise aucun mot de passe.
 
 | Connexion | Patients |
 |---|---|
-| ![Connexion](docs/screenshots/login.png) | ![Patients](docs/screenshots/patients.png) |
+| <img src="docs/screenshots/login.png" alt="Connexion" width="430"> | <img src="docs/screenshots/patients.png" alt="Patients" width="430"> |
 
 | Médecins | Rendez-vous |
 |---|---|
-| ![Médecins](docs/screenshots/doctors.png) | ![Rendez-vous](docs/screenshots/appointments.png) |
+| <img src="docs/screenshots/doctors.png" alt="Médecins" width="430"> | <img src="docs/screenshots/appointments.png" alt="Rendez-vous" width="430"> |
 
 | Pharmacie | Chambres |
 |---|---|
-| ![Pharmacie](docs/screenshots/pharmacy.png) | ![Chambres](docs/screenshots/rooms.png) |
+| <img src="docs/screenshots/pharmacy.png" alt="Pharmacie" width="430"> | <img src="docs/screenshots/rooms.png" alt="Chambres" width="430"> |
 
 | Facturation | Mobile |
 |---|---|
-| ![Facturation](docs/screenshots/billing.png) | ![Tableau de bord mobile](docs/screenshots/mobile-dashboard.png) |
+| <img src="docs/screenshots/billing.png" alt="Facturation" width="430"> | <img src="docs/screenshots/mobile-dashboard.png" alt="Tableau de bord mobile" width="240"> |
 
 ## Technologies
 
